@@ -3,33 +3,24 @@
 **Course:** CS 457 - Computer Networks  
 **Author:** Braden Hollis  
 **Language:** Python 3.x (Standard Library only - zero external dependencies)  
-**Target Environment:** Cisco Modeling Labs (CML) & Local Development  
+**Target Environment:** Cisco Modeling Labs (CML) 1-Router Multi-Subnet Topology & Local Development  
 
 ---
 
 ## 1. Project Overview
 
-This repository contains an authoritative, networked two-player **Connect Four** command-line game designed for deployment across a multi-subnet Cisco Modeling Labs (CML) topology.
-
-The implementation strictly translates the specifications designed across previous sprints:
-* **Sprint 0:** [Statement of Work (SOW)](sow.md) & Target Domain (`server.hollis.edu`).
-* **Sprint 1:** [Application Protocol Blueprint](protocol_blueprint.md) & [Finite State Machine (FSM)](fsm_specification.md).
-* **Sprint 2:** [Concurrency Architecture Design](concurrency_design.md) (Non-blocking I/O multiplexing via `selectors`).
-* **Sprint 3:** Source code implementation (`server.py`, `client.py`) and [Execution Log](execution_log.md).
+This repository contains an authoritative, networked two-player **Connect Four** command-line game deployed across a 1-router, 3-subnet Cisco Modeling Labs (CML) topology (`server.hollis.edu`).
 
 ---
 
-## 2. Architecture & Design Principles
+## 2. Key Features & Architecture
 
-* **Transport Layer:** TCP stream sockets (`socket.AF_INET`, `socket.SOCK_STREAM`).
-* **Packet Framing:** Newline-delimited (`\n`) JSON payloads encoded in UTF-8. A dedicated stream buffer (`bytearray`) accumulates bytes and parses frames, preventing TCP coalescing and fragmentation issues.
-* **Server Concurrency:** Single-threaded non-blocking I/O multiplexing using Python's `selectors.DefaultSelector()`. Sockets are set to non-blocking mode (`sock.setblocking(False)`), eliminating race conditions, mutex contention, and deadlocks.
-* **Authoritative Turn & State Enforcement:** The server strictly validates that moves originate only from the active player, enforces 1-indexed column boundaries (1–7), simulates gravity piece drops, and detects horizontal, vertical, and diagonal win/draw conditions.
-* **Fault Tolerance & Connection Lifecycle:**
-  * Handles TCP 0-byte EOF clean closures.
-  * Catches low-level socket exceptions (`ConnectionResetError`, `BrokenPipeError`, `OSError`).
-  * Gracefully awards victory by forfeit to the remaining connected player upon client departure.
-  * Graceful DNS exception handling: `client.py` catches `socket.gaierror` cleanly with diagnostic instructions and non-zero exit code `1`.
+* **Transport & Framing:** TCP stream sockets (`AF_INET`, `SOCK_STREAM`) using newline-delimited (`\n`) UTF-8 JSON payloads with `bytearray` stream buffers to eliminate coalescing and fragmentation bugs.
+* **Server Concurrency:** Single-threaded non-blocking I/O multiplexing via Python's `selectors.DefaultSelector()` with per-session non-blocking `write_buffer` (`EVENT_WRITE`) support for degraded/lossy links.
+* **Stateful Disconnect & Reconnect Recovery (Sprint 5):**
+  * Abrupt socket drops (`ConnectionResetError`, `BrokenPipeError`, `Ctrl+C`, or unexpected TCP EOF) place the player in `TEMPORARILY_DISCONNECTED` for a configurable grace period (default `60s`), preserving the board, scores, and active turn.
+  * Reconnecting with the matching player alias (`-n <alias>` or interactive prompt) re-attaches the socket and broadcasts `STATE_RESUME` to restore gameplay seamlessly.
+* **Authoritative Rules & DNS Handling:** Validates turn ownership, column bounds (1–7), column capacity, gravity drops, win/draw states, and catches `socket.gaierror` cleanly with router DNS diagnostics.
 
 ---
 
@@ -41,13 +32,17 @@ The implementation strictly translates the specifications designed across previo
 # Display help instructions
 python3 server.py -h
 
-# Start the game server on port 4570 (binds to 0.0.0.0)
+# Start server on port 4570 (binds to 0.0.0.0, 60s reconnect grace period)
 python3 server.py -p 4570
+
+# Optional: specify a custom reconnect grace period in seconds
+python3 server.py -p 4570 -g 60
 ```
 
 **Options:**
 * `-h`, `--help`: Displays help usage syntax.
 * `-p`, `--port`: Listening port number (required, valid range: `1024-65535`).
+* `-g`, `--grace-period`: Reconnection grace period in seconds (optional, default: `60`).
 
 ---
 
@@ -57,23 +52,22 @@ python3 server.py -p 4570
 # Display help instructions
 python3 client.py -h
 
-# Connect to local server
-python3 client.py -i localhost -p 4570
-
-# Connect to authoritative DNS server hostname (Sprint 4 CML topology)
+# Connect to authoritative DNS server hostname in CML
 python3 client.py -i server.hollis.edu -p 4570
+
+# Optional: pass player alias directly (also prompted if omitted)
+python3 client.py -i server.hollis.edu -p 4570 -n Alice
 ```
 
 **Options:**
 * `-h`, `--help`: Displays help usage syntax.
 * `-i`, `--hostname`: Server DNS hostname or IP address (required).
 * `-p`, `--port`: Server port number (required, valid range: `1024-65535`).
+* `-n`, `--name`: Player alias/ID used to join or reconnect to an active match (optional; prompts interactively if omitted).
 
 ---
 
 ## 4. Running the Automated Test Suite
-
-A complete test suite validates CLI argument parsing, port boundaries, DNS exception handling, live multi-turn socket gameplay, out-of-turn move rejection, and client forfeit teardown:
 
 ```bash
 python3 test_connect_four.py
@@ -84,15 +78,20 @@ python3 test_connect_four.py
 ## 5. Repository Structure
 
 ```text
-├── server.py                 # Authoritative non-blocking game server (selectors)
-├── client.py                 # Interactive Connect Four CLI game client
-├── test_connect_four.py      # Automated Sprint 3 test suite
-├── execution_log.md          # Multi-turn interactive gameplay execution log
-├── sow.md                    # Sprint 0: Statement of Work & Network Blueprint
-├── protocol_blueprint.md     # Sprint 1: Wire protocol schemas & framing rules
-├── fsm_specification.md      # Sprint 1: Game Finite State Machine (Mermaid)
-├── concurrency_design.md     # Sprint 2: Non-blocking selectors architecture & sequence diagrams
-├── ai_prompts.md             # Documented system prompts for code generation
-├── how_ai_was_used.md        # AI tool usage disclosure
-└── README.md                 # Project documentation & run guide
+├── client.py                     # Interactive Connect Four CLI client (with STATE_RESUME & DNS handling)
+├── server.py                     # Authoritative non-blocking game server (selectors + stateful reconnect)
+├── test_connect_four.py          # Automated verification suite (Sprint 3 & Sprint 5 tests)
+├── README.md                     # Project documentation & run guide
+├── sprint_0_sow.md               # Sprint 0: Statement of Work (standardized deliverable)
+├── sprint_1_protocol.md          # Sprint 1: Application Protocol Blueprint (updated with STATE_RESUME)
+├── sprint_1_fsm.md               # Sprint 1: Game Finite State Machine (Mermaid)
+├── sprint_2_concurrency.md       # Sprint 2: Non-blocking selectors architecture & sequence diagram
+├── sprint_4_topology.yaml        # Sprint 4: Exported CML 1-router topology
+├── sprint_4_dns_lookup.pcap      # Sprint 4: Wireshark DNS lookup trace
+├── sprint_4_network_report.pdf   # Sprint 4: Network verification report
+├── sprint_5_report.md            # Sprint 5: Combined Impairment, Reconnection & Architectural Report
+├── execution_log.md              # Sprint 3: Multi-turn interactive gameplay execution log
+├── execution_log.txt             # Sprint 3: Raw console output capture
+├── ai_prompts.md                 # Documented constrained AI prompts
+└── how_ai_was_used.md            # AI tool usage disclosure
 ```
