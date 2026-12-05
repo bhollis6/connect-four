@@ -89,7 +89,10 @@ python3 test_connect_four.py
 ├── sprint_4_topology.yaml        # Sprint 4: Exported CML 1-router topology
 ├── sprint_4_dns_lookup.pcap      # Sprint 4: Wireshark DNS lookup trace
 ├── sprint_4_network_report.pdf   # Sprint 4: Network verification report
+├── sprint_5_degraded_network.pcap # Sprint 5: Wireshark trace under CML link impairments
 ├── sprint_5_report.md            # Sprint 5: Combined Impairment, Reconnection & Architectural Report
+├── sprint_5_video_walkthrough.mp4 # Sprint 5: 1080p MP4 voiceover walkthrough
+├── images/                       # Sprint 5: CML & Wireshark annotated verification screenshots
 ├── execution_log.md              # Sprint 3: Multi-turn interactive gameplay execution log
 ├── execution_log.txt             # Sprint 3: Raw console output capture
 ├── ai_prompts.md                 # Documented constrained AI prompts
